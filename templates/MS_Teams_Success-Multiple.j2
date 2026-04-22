@@ -1,0 +1,100 @@
+{
+  "type": "message",
+  "attachments": [
+    {
+      "contentType": "application/vnd.microsoft.card.adaptive",
+      "content": {
+        "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+        "version": "1.2",
+        "type": "AdaptiveCard",
+        "body": [
+          {
+            "type": "TextBlock",
+            "size": "Medium",
+            "weight": "Bolder",
+            "text": "{{ awx_workflow_job_name }} Completed Successfully!"
+          },
+          {
+            "type": "TextBlock",
+            "text": "Requestor Information",
+            "weight": "Bolder",
+            "separator": true
+          },
+          {
+            "type": "FactSet",
+            "facts": [
+              {
+                "title": "Requestor Name",
+                "value": "{{ NAME | default('AWX User') }}"
+              },
+              {
+                "title": "Requestor Email",
+                "value": "[{{ EMAIL |default ('AWXUSER@example.com') }}](mailto:{{ EMAIL |default ('AWXUSER@example.com') }})"
+              }
+            ]
+          },
+          {
+            "type": "TextBlock",
+            "text": "Deployment Information",
+            "wrap": true,
+            "weight": "Bolder",
+            "separator": true
+          },
+          {
+            "type": "FactSet",
+            "facts": [
+              {
+                "title": "Change Number",
+                "value": "{{ CHG_NUM }}"
+              },
+              {
+                "title": "F5s",
+                "value": "{{ F5s }}"
+              },
+              {
+                "title": "FQDN",
+                "value": "{{ HOSTNAME }}.{{ DOMAIN }}"
+              },
+              {
+                "title": "Environment",
+                "value": "{{ ENV }}"
+              },
+              {
+                "title": "Load Balancer Method",
+                "value": "{{ LB_METHOD }}"
+              },
+              {
+                "title": "WideIP A Record Name",
+                "value": "{{ HOSTNAME }}.ha.{{ DOMAIN }}"
+              },
+              {
+                "title": "Created CNAME Record",
+                "value": "{{ CREATE_CNAME }}"
+              },
+              {
+                "title": "Data Center A Virtual Server",
+                "value": "{{ SITE_A_VLAN }}-{{ SITE_A_LTM_VIP }}-{{ PROTO }}{{ VIP_PORT }}"
+              },
+              {
+                "title": "Data Center B Virtual Server",
+                "value": "{{ SITE_B_VLAN }}-{{ SITE_B_LTM_VIP }}-{{ PROTO }}{{ VIP_PORT }}"
+              }
+            ]
+          }
+        ],
+        "actions": [
+          {
+            "type": "Action.OpenUrl",
+            "title": "Review Job Details",
+            "url": "{{ AWX_HOST }}/#/workflows/{{ awx_workflow_job_id }}"
+          },
+          {
+            "type": "Action.OpenUrl",
+            "title": "Review Change Ticket",
+            "url": "{{ SN_HOST }}/nav_to.do?uri=change_request.do?sys_id={{ CHG_ID }}"
+          }
+        ]
+      }
+    }
+  ]
+}

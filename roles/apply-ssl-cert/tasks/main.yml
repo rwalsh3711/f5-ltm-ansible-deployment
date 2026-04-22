@@ -1,0 +1,32 @@
+---
+- name: Import the certificate to the F5
+  block:
+
+    - name: Import cert file
+      bigip_ssl_certificate:
+        name: "{{ FQDN }}-{{ CERT_EXP }}.crt"
+        state: present
+        content: "{{ lookup('file', './ansible_temp.crt') }}"
+        provider: "{{ f5_provider }}"
+      retries: 3
+      delay: 3
+      register: result
+      until: result.failed == false
+
+    - name: Import key file
+      bigip_ssl_key:
+        name: "{{ FQDN }}-{{ CERT_EXP }}.key"
+        state: present
+        content: "{{ lookup('file', './ansible_temp.key') }}"
+        provider: "{{ f5_provider }}"
+
+  rescue:
+
+    - name: Create Error Message for MS Teams
+      set_stats:
+        data:
+          ERROR_MSG: "Import of certicate to {{ inventory_hostname }} Failed!"
+
+    - name: Fail with Error
+      fail:
+        msg: "Import of certicate to {{ inventory_hostname }} Failed!"

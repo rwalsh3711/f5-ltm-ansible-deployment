@@ -1,0 +1,12 @@
+galaxy_info:
+  author: Rick Walsh
+  description: Download and apply certificate to F5(s)
+
+  license: license (GPL-2.0-or-later, MIT, etc)
+
+  min_ansible_version: "2.1"
+
+  galaxy_tags: []
+
+dependencies: []
+

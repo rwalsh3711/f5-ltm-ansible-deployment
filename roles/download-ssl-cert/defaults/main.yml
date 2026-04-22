@@ -1,0 +1,10 @@
+---
+VENAFI_HOST: '{{ lookup("env", "VENAFI_HOST") }}'
+VENAFI_USERNAME: '{{ lookup("env", "VENAFI_USERNAME") }}'
+VENAFI_PASSWORD: '{{ lookup("env", "VENAFI_PASSWORD") }}'
+VENAFI_CLIENT_ID: '{{ lookup("env", "VENAFI_CLIENT_ID") }}'
+
+proxy_settings:
+  https_proxy: "http://proxy.example.com:3030"
+  http_proxy: "http://proxy.example.com:3030"
+  no_proxy: "example.com"

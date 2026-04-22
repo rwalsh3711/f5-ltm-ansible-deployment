@@ -1,0 +1,49 @@
+---
+- name: Create Reservation in InfoBlox
+  block:
+  
+    - set_fact:
+        cidr_stripped: "{{ CIDR | regex_findall('\\d{1,3}.\\d{1,3}.\\d{1,3}.') | first }}"
+
+    - set_fact:
+        exclude_ips: "{{ exclude_ips |default([]) + [item] }}"
+      with_sequence: start=1 end=19 format=''{{ cidr_stripped }}%d''
+      no_log: true
+
+    - set_fact:
+        formated_excludes: "[{{ exclude_ips |join(', ') }}]"
+
+    - set_fact:
+        TEMP_VIP:  "{{ lookup('nios_next_ip', CIDR, exclude=formated_excludes) | first }}"
+
+    - name: Create Infoblox Host with Aliases
+      nios_host_record:
+        name: "{{ FQDN }}"
+        ipv4:
+          - address: "{{ TEMP_VIP }}"
+        state: present
+        extattrs:
+          TYPE: VIP
+          REQUEST: "AWX Job: {{ awx_job_id }}"
+        provider: "{{ infoblox_provider }}"
+
+    - name: Print IP address
+      debug:
+        msg="Created! The IP address of {{ FQDN }} is {{ TEMP_VIP }}"
+
+    - name: Set VIP to variable
+      set_fact:
+        VIP: "{{ TEMP_VIP }}"
+  
+  rescue:
+
+    - name: Create Error Message for MS Teams
+      set_stats:
+        data:
+          ERROR_MSG: "Creation of InfoBlox Reservation Failed!"
+
+    - name: Fail with Error
+      fail:
+        msg: "Creation of InfoBlox Reservation Failed!"
+
+  run_once: true

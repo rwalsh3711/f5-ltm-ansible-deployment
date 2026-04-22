@@ -1,0 +1,95 @@
+---
+- name: Application Load Balancer
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  pre_tasks:
+    - setup:
+        filter: ansible_date_time
+
+  vars:
+    DATE: "{{ ansible_date_time.month }}/{{ ansible_date_time.day }}/{{ ansible_date_time.year }}"
+    # HOSTNAME:
+    # VIP_PORT:
+    # PROTO:
+    # ENV:
+
+  tasks:
+
+    - name: Import variables
+      include_vars:
+        dir: vars
+
+    - name: SITE_A LTM Deployment
+      block:
+
+        - name: Create the IP Reservation - SITE_A
+          include_role:
+            name: create-ip-reservation
+          vars:
+            FQDN_IB: "{{ DC }}-{{ HOSTNAME }}-vip.{{ DOMAIN }}"
+
+        - name: Create the Pool - SITE_A
+          include_tasks: ./tasks/LB_Pool.yml
+          with_items: "{{ SITE_A_NODE_DICT }}"        
+
+        - name: Create the VIP - SITE_A
+          include_tasks: ./tasks/LB_VIP.yml
+
+        - name: Export SITE_A data for GTM work
+          set_stats:
+            data: 
+              SITE_A_LTM_VIP: "{{ VIP }}"
+              SITE_A_VLAN: "{{ VLAN }}"
+              SITE_A_SERVER_NAME: "{{ GTM_SERVER }}"
+
+      rescue:
+
+        - name: Print error Message
+          debug:
+            msg: "Error during SITE_A LTM Buildout! Error Message: {{ ERROR_MSG }} Performing cleanup!"
+        
+        - name: Cleanup tasks on failure
+          include_tasks: ./tasks/LB_LTM_Cleanup.yml
+
+        - name: Ending the Play
+          meta: end_play
+
+      when: DC == 'SITE_A' and SITE_A_NODE_DICT is defined
+
+    - name: SITE_B LTM Deployment
+      block:
+
+        - name: Create the IP Reservation - SITE_B
+          include_role:
+            name: create-ip-reservation
+          vars:
+            FQDN_IB: "{{ DC }}-{{ HOSTNAME }}-vip.{{ DOMAIN }}"
+
+        - name: Get the node count - SITE_B
+          set_fact:
+            NODE_COUNT: "{{ SITE_B_NODE_DICT |length }}"
+
+        - name: Create the Pool - SITE_B
+          include_tasks: ./tasks/LB_Pool.yml
+          with_items: "{{ SITE_B_NODE_DICT }}"        
+
+        - name: Create the VIP - SITE_B
+          include_tasks: ./tasks/LB_VIP.yml
+
+        - name: Export SITE_B data for GTM work
+          set_stats:
+            data: 
+              SITE_B_LTM_VIP: "{{ VIP }}"
+              SITE_B_VLAN: "{{ VLAN }}"
+              SITE_B_SERVER_NAME: "{{ GTM_SERVER }}"
+
+      rescue:
+        
+        - name: Cleanup tasks on failure
+          include_tasks: ./tasks/LB_LTM_Cleanup.yml
+
+        - name: Ending the Play
+          meta: end_play
+
+      when: DC == 'SITE_B' and SITE_B_NODE_DICT is defined

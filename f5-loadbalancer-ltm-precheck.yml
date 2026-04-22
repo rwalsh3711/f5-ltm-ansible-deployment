@@ -1,0 +1,117 @@
+---
+- name: Pre-check Task for F5 Application Load Balancer
+  hosts: localhost
+  gather_facts: false
+  connection: local
+
+  # vars:
+  #   HOSTNAME:
+  #   VIP_PORT:
+  #   PROTO:
+  #   ENV:
+
+  tasks:
+    - name: Ensure required modules are installed
+      pip:
+        name: "infoblox-client, dnspython, pysnow, ijson, python-magic"
+        umask: "0022"
+        state: "latest"
+        extra_args: --user --no-deps --trusted-host pypi.org --trusted-host files.pythonhosted.org --trusted-host pypi.python.org
+
+    - name: Import connection variables
+      include_vars:
+        dir: vars
+
+    - name: Set common variables
+      set_fact:
+        FQDN: "{{ HOSTNAME }}.{{ DOMAIN }}"
+
+    - name: CHECK IF THE DNS NAME RESOLVES
+      block:
+        - name: Check DNS lookup
+          set_fact:
+            chk_a_record: "{{ lookup('dig', item, 'qtype=A') }}"
+          with_items: "{{ FQDN }}"
+          failed_when: chk_a_record != "NXDOMAIN"
+          delegate_to: localhost
+
+      rescue:
+        - name: Create Error Message for MS Teams
+          set_stats:
+            data:
+              ERROR_MSG: "The node name {{ FQDN }} already resolves!"
+
+        - name: Fail with Error
+          fail:
+            msg: "The node name {{ FQDN }} aleady resolves!"
+
+    - name: TEST IF THE WIDE-IP 'A' RECORD ALREADY EXISTS
+      block:
+        - name: Query the GTM for WideIPs
+          bigip_device_info:
+            provider: "{{ gtm_provider }}"
+            gather_subset:
+              - gtm-a-wide-ips
+          register: wideip_chk
+          delegate_to: localhost
+
+        - name: Fail if WideIP name already exists
+          fail:
+          loop: "{{ wideip_chk.gtm_a_wide_ips }}"
+          failed_when: item.name == FQDN
+
+        - name: Report successful check for the  node name.
+          debug:
+            msg: "SUCCESS - The WideIP name {{ FQDN }} is unique on {{ gtm_provider.server }}."
+
+      rescue:
+        - name: Create Error Message for MS Teams
+          set_stats:
+            data:
+              ERROR_MSG: "The node name {{ FQDN }} aleady exists on {{ gtm_provider.server }}!"
+
+        - name: Fail with Error
+          fail:
+            msg: "The node name {{ FQDN }} aleady exists on {{ gtm_provider.server }}!"
+
+    - name: CHECK FOR EXISTING RESERVED IP
+      block:
+        - name: Check if host already exists in Grid Manager
+          set_fact:
+            host: "{{ lookup('nios', 'record:host', filter={'name': item }) }}"
+          with_items:
+            - "{{ FQDN }}"
+          failed_when: host.ipv4addrs is defined
+          delegate_to: localhost
+
+        - name: Report successful check for an existing IP.
+          debug:
+            msg: "SUCCESS - There are no conflicts with this FQDN in Grid Manager."
+
+      rescue:
+        - name: Create Error Message for MS Teams
+          set_stats:
+            data:
+              ERROR_MSG: "A reservation for {{ FQDN }} already exists in InfoBlox!"
+
+        - name: Fail with Error
+          fail:
+            msg: "A reservation for {{ FQDN }} already exists in InfoBlox!"
+
+- name: Create Artificats
+  hosts: "{{ INVENTORY |default(dev) }}"
+  gather_facts: false
+
+  tasks:
+    - name: Assign F5 to CI
+      set_fact:
+        CI_NAME: "{{ ansible_play_batch[0] }}"
+      run_once: true
+
+    - name: Export CI Name for SN Change creation
+      set_stats:
+        data:
+          CI: "{{ CI_NAME.split('.')[0]|upper }}"
+          F5s: "{{ ansible_play_batch }}"
+          TEAMS_SUCCESS: "./templates/{% if GTM_SERVER == 'NA' %}MS_Teams_Success-Single.j2{% else %}MS_Teams_Success-Multiple.j2{% endif %}"
+      run_once: true

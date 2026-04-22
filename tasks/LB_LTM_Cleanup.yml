@@ -1,0 +1,49 @@
+---
+- name: Cleanup From Failure
+  block:
+
+    - name: Format Pool Name - Proper FQDN
+      set_fact:
+        POOL_NAME: "{{ HOSTNAME }}_{{ PROTO }}{{ VIP_PORT }}_main"
+      when: HOSTNAME is search('^' + ENV ~ '-')
+
+    - name: Delete VIP profile
+      bigip_virtual_server:
+        state: absent
+        name: "{{ VLAN }}-{{ VIP }}-{{ PROTO }}{{ VIP_PORT }}"
+        provider: "{{ f5_provider }}"
+      delegate_to: localhost
+
+    - name: Delete pool
+      bigip_pool:
+        state: absent
+        name: "{{ POOL_NAME }}"
+        partition: Common
+        provider: "{{ f5_provider }}"
+      delegate_to: localhost
+
+    - name: Remove Infoblox Host
+      nios_host_record:
+        name: "{{ DC }}-{{ HOSTNAME }}-vip.{{ DOMAIN }}"
+        ipv4:
+          - address: "{{ VIP }}"
+        state: absent
+        provider: "{{ infoblox_provider }}"
+      connection: local
+            
+    - name: Save F5 running configuration
+      bigip_config:
+        save: yes
+        provider: "{{ f5_provider }}"
+      delegate_to: localhost
+
+  rescue:
+
+    - name: Create Error Message for MS Teams
+      set_stats:
+        data:
+          ERROR_MSG: "LTM Cleanup Failed!"
+
+    - name: Fail with Error
+      fail:
+        msg: "LTM Cleanup Failed!"

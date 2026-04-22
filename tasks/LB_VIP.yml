@@ -1,0 +1,33 @@
+---
+- name: Create the VIP
+  block:
+    - name: Create the VIP
+      f5networks.f5_modules.bigip_virtual_server:
+        provider: "{{ f5_provider }}"
+        destination: "{{ VIP }}"
+        name: "{{ VLAN }}-{{ VIP }}-{{ PROTO }}{{ VIP_PORT }}"
+        description: "TENANT{{ TENANT_ID }}-{{ DATE }}"
+        pool: "{{ POOL_NAME }}"
+        port: "{{ VIP_PORT }}"
+        ip_protocol: "{{ PROTO }}"
+        default_persistence_profile: "{% if PERSISTENCE == 'None' %}\
+                                      {% else %}source_addr\
+                                      {% endif %}"
+        source_port: change
+        port_translation: true
+        profiles: 
+          - tcp-lan-tweak
+        enabled_vlans: "{{ VLAN }}"
+      delegate_to: localhost
+
+  rescue:
+
+    - name: Create Error Message for MS Teams
+      ansible.builtin.set_stats:
+        data:
+          ERROR_MSG: "Creation of LTM VIP Failed!"
+
+    - name: Fail with Error
+      ansible.builtin.fail:
+        msg: "Creation of LTM VIP Failed!"
+

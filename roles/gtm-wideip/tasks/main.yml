@@ -1,0 +1,122 @@
+---
+- name: GTM WideIP Deployment
+  block:
+    - name: Format Pool Name - Proper FQDN
+      set_fact:
+        GTM_POOL: "{{ FQDN | regex_replace('.com', '') |regex_replace('\\.', '-') }}_https_pool"
+
+    - name: Create SITE_A GTM Virtual Server
+      bigip_gtm_virtual_server:
+        server_name: "{{ SITE_A_SERVER_NAME }}"
+        name: "{{ SITE_A_LTM_VIP |regex_replace('\\.','_') }}-https"
+        address: "{{ SITE_A_LTM_VIP }}"
+        port: 443
+        state: enabled
+        provider: "{{ gtm_provider }}"
+
+    - name: Create SITE_B GTM Virtual Server
+      bigip_gtm_virtual_server:
+        server_name: "{{ SITE_B_SERVER_NAME }}"
+        name: "{{ SITE_B_LTM_VIP |regex_replace('\\.','_') }}-https"
+        address: "{{ SITE_B_LTM_VIP }}"
+        port: 443
+        state: enabled
+        provider: "{{ gtm_provider }}"
+      when: ENV != 'it' and ENV != 'dev'
+
+    - name: Create GTM Pool - IT
+      bigip_gtm_pool:
+        name: "{{ GTM_POOL }}"
+        type: a
+        members:
+          - server: "{{ SITE_A_SERVER_NAME }}"
+            virtual_server: "{{ SITE_A_LTM_VIP |regex_replace('\\.','_') }}-https"
+        preferred_lb_method: global-availability
+        alternate_lb_method: drop-packet
+        fallback_lb_method: fallback-ip
+        fallback_ip: "{{ SITE_A_LTM_VIP }}"
+        provider: "{{ gtm_provider }}"
+      when: ENV == 'it' or ENV == 'dev'
+
+    - name: Create GTM Pool - UAT/PROD
+      bigip_gtm_pool:
+        name: "{{ GTM_POOL }}"
+        type: a
+        members:
+          - server: "{{ SITE_A_SERVER_NAME }}"
+            virtual_server: "{{ SITE_A_LTM_VIP |regex_replace('\\.','_') }}-https"
+          - server: "{{ SITE_B_SERVER_NAME }}"
+            virtual_server: "{{ SITE_B_LTM_VIP |regex_replace('\\.','_') }}-https"
+        preferred_lb_method: global-availability
+        alternate_lb_method: round-robin
+        fallback_lb_method: fallback-ip
+        fallback_ip: "{{ SITE_A_LTM_VIP }}"
+        provider: "{{ gtm_provider }}"
+      when: ENV != 'it' and ENV != 'dev'
+
+    - name: Create GTM WideIP A Record
+      bigip_gtm_wide_ip:
+        type: a
+        pool_lb_method: global-availability
+        last_resort_pool: "{{ GTM_POOL }}"
+        name: "{{ FQDN }}"
+        pools:
+          - name: "{{ GTM_POOL }}"
+        irules: ofac_drop
+        provider: "{{ gtm_provider }}"
+
+    # There is no 'description' option for the bigip_gtm_wide_ip module;
+    # have to add using 'bigip_command' which is not idempotent.
+
+    - name: Add description to WideIP A Record
+      bigip_command:
+        commands: modify gtm wideip a "{{ FQDN }}" description "TENANT{{ TENANT_ID }}-{{ DATE }}"
+        provider: "{{ gtm_provider }}"
+      args:
+        warn: false
+
+    # Unable to use bigip_gtm_wide_ip module with F5 versioning (14.1.4)
+    # due to 'last_resort_pool' requirement ('none' is not working)
+    # F5 version 14.1.4.3 will fix this error. Using command in the interim.
+
+    # - name: Create GTM WideIP AAAA Record
+    #   bigip_gtm_wide_ip:
+    #     type: aaaa
+    #     pool_lb_method: global-availability
+    #     last_resort_pool: none
+    #     name: "{{ FQDN }}"
+    #     irules: ofac_drop
+    #     provider: "{{ gtm_provider }}"
+    #   delegate_to: localhost
+    #   run_once: true
+
+    # There is no 'description' option for the bigip_gtm_wide_ip module;
+    # have to add using 'bigip_command' which is not idempotent.
+
+    # - name: Add description to WideIP AAAA Record
+    #   bigip_command:
+    #     commands: modify gtm wideip aaaa "{{ FQDN }}" description "TENANT{{ TENANT_ID }}-{{ DATE }}"
+    #     provider: "{{ gtm_provider }}"
+    #   args:
+    #     warn: false
+
+    - name: Create GTM WideIP AAAA Record - command
+      bigip_command:
+        provider: "{{ gtm_provider }}"
+        commands: create gtm wideip aaaa "{{ FQDN }}" pool-lb-mode global-availability rules { ofac_drop } description "TENANT{{ TENANT_ID }}-{{ DATE }}"
+      args:
+        warn: false
+
+  rescue:
+    - name: Generate Error Message for Teams Notification
+      set_stats:
+        data:
+          ERROR_MSG: "Creation of the GTM resources Failed!"
+
+    - name: Run GTM cleanup job on failure
+      include_tasks: gtm-wideip-cleanup.yml
+      ignore_errors: true
+
+    - name: Mark job as failed
+      fail:
+        msg: "GTM creation failed. Cleanup tasks have been performed."

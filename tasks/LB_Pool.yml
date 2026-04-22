@@ -1,0 +1,49 @@
+---
+- name: Create the Pool
+  block:
+
+    - name: Format Pool Name - Proper FQDN
+      set_fact:
+        POOL_NAME: "{{ HOSTNAME }}_{{ PROTO }}{{ VIP_PORT }}_main"
+
+    - name: Create HTTPS Monitor
+      bigip_monitor_https:
+        name: "{{ HOSTNAME }}_monitor_https"
+        state: present
+        interval: 30
+        timeout: 91
+        send: 'GET {{ ECV_URI }} HTTP/1.1\r\nHost: {{ HOSTNAME }}.{{ DOMAIN }}\r\nContent-Type: application/json\r\nConnection: Close\r\nAccept:*/*\r\n\r\n'
+        receive: '{{ ECV_RCV }}'
+        provider: "{{ f5_provider }}"
+        description: "TENANT{{ TENANT_ID }}-{{ DATE }}"
+      delegate_to: localhost
+      when: ECV_URI is defined
+
+    - name: Create a pool
+      bigip_pool:
+        provider: "{{ f5_provider }}"
+        name: "{{ POOL_NAME }}"
+        service_down_action: reset
+        lb_method: "{% if NODE_COUNT > '1' %}least-connections-member\
+                    {% else %}round-robin\
+                    {% endif %}"
+        slow_ramp_time: "{% if NODE_COUNT > '1' %}300\
+                         {% else %}0\
+                         {% endif %}"
+        monitors: "{% if ECV_URI is defined %}{{ HOSTNAME }}_monitor_https\
+                   {% else %}https_1.1\
+                   {% endif %}"
+      delegate_to: localhost
+
+  rescue:
+
+    - name: Create Error Message for MS Teams
+      set_stats:
+        data:
+          ERROR_MSG: "Creation of LTM Pool Failed!"
+
+    - name: Fail with Error
+      fail:
+        msg: "Creation of LTM Pool Failed!"
+  
+  run_once: true

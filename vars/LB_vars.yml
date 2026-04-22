@@ -1,0 +1,26 @@
+---
+f5_provider:
+  server: "{{ inventory_hostname }}"
+  user: '{{ lookup("env", "ANSIBLE_NET_USERNAME") }}'
+  password: '{{ lookup("env", "ANSIBLE_NET_PASSWORD") }}'
+  validate_certs: no
+  server_port: 443
+
+infoblox_provider:
+  host: '{{ lookup("env", "INFOBLOX_HOST") }}'
+  username: '{{ lookup("env", "INFOBLOX_USERNAME") }}'
+  password: '{{ lookup("env", "INFOBLOX_PASSWORD") }}'
+
+gtm_provider:
+  server: f5gtmhost.example.com
+  user: '{{ lookup("env", "ANSIBLE_NET_USERNAME") }}'
+  password: '{{ lookup("env", "ANSIBLE_NET_PASSWORD") }}'
+  validate_certs: no
+  server_port: 443
+
+# UAT variables block
+DOMAIN: "example.com"
+TEAMS_WEBHOOK: https://teams.webhook.example.com
+AWX_HOST: https://awx_server.example.com
+
+

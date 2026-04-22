@@ -1,0 +1,59 @@
+---   
+- name: Cleanup GTM resources
+  block: 
+
+    - name: Delete GTM WideIP A Record
+      bigip_gtm_wide_ip:
+        provider: "{{ gtm_provider }}"
+        name: "{{ FQDN }}"
+        type: a
+        state: absent
+      delegate_to: localhost
+      run_once: true
+
+    - name: Delete GTM WideIP AAAA Record
+      bigip_gtm_wide_ip:
+        provider: "{{ gtm_provider }}"
+        name: "{{ FQDN }}"
+        type: aaaa
+        state: absent
+      delegate_to: localhost
+      run_once: true
+
+    - name: Delete GTM Pool
+      bigip_gtm_pool:
+        provider: "{{ gtm_provider }}"
+        name: "{{ GTM_POOL }}"
+        type: a
+        state: absent
+      delegate_to: localhost
+      run_once: true
+
+    - name: Delete SITE_B GTM Virtual Server
+      bigip_gtm_virtual_server:
+        provider: "{{ gtm_provider }}"
+        server_name: "{{ GTM_SERVER }}"
+        name: "{{ SITE_B_LTM_VIP |regex_replace('\\.','_') }}-https"
+        state: absent
+      delegate_to: localhost
+      when: DC == 'SITE_B'
+
+    - name: Delete SITE_A GTM Virtual Server
+      bigip_gtm_virtual_server:
+        provider: "{{ gtm_provider }}"
+        server_name: "{{ GTM_SERVER }}"
+        name: "{{ SITE_A_LTM_VIP |regex_replace('\\.','_') }}-https"
+        state: absent
+      delegate_to: localhost
+      when: DC == 'SITE_A'
+
+  rescue:
+
+    - name: Create Error Message for MS Teams
+      set_stats:
+        data:
+          ERROR_MSG: "GTM Cleanup Failed!"
+
+    - name: Fail with Error
+      fail:
+        msg: "GTM Cleanup Failed!"

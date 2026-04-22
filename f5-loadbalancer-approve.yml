@@ -1,0 +1,22 @@
+---
+- name: Send approval notification to MS Teams
+  hosts: all
+  connection: local
+  gather_facts: false
+
+  tasks:
+    - name: Import variables
+      include_vars:
+        dir: vars
+
+    - name: Send Success Message to MS Teams
+      ansible.builtin.uri:
+        url: "{{ TEAMS_WEBHOOK }}"
+        method: POST
+        body: "{{ lookup('template', './templates/MS_Teams_Approval.j2') }}"
+        body_format: json
+        status_code: 202
+      register: response
+      delegate_to: localhost
+      run_once: true
+      ignore_errors: true

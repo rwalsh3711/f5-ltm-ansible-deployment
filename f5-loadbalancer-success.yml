@@ -1,0 +1,134 @@
+---
+- name: Send success notification to MS Teams
+  hosts: "{{ INVENTORY }}"
+  connection: local
+  gather_facts: false
+
+  vars:
+    SN_CREDS:
+      host: '{{ lookup("env", "SN_HOST") }}'
+      username: '{{ lookup("env", "SN_USERNAME") }}'
+      password: '{{ lookup("env", "SN_PASSWORD") }}'
+
+  tasks:
+    - name: Import variables
+      include_vars:
+        dir: vars
+
+    - name: Create a temp directory
+      tempfile:
+        state: directory
+      register: attach_dir
+      delegate_to: localhost
+      run_once: true
+
+    - name: Send Success Message to MS Teams
+      ansible.builtin.uri:
+        url: "{{ TEAMS_WEBHOOK }}"
+        method: POST
+        body: "{{ lookup('template', TEAMS_SUCCESS) }}"
+        body_format: json
+        status_code: 202
+      register: response
+      delegate_to: localhost
+      run_once: true
+      ignore_errors: true
+
+    - name: Format Pool Name - Proper FQDN
+      set_fact:
+        POOL_NAME: "{{ HOSTNAME }}_{{ PROTO }}{{ VIP_PORT }}_main"
+
+    - name: SITE_A LTM Verification Block
+      block:
+        - name: SITE_A LTM Verification Commands
+          bigip_command:
+            commands:
+              - "list ltm pool {{ POOL_NAME }}"
+              - "list ltm virtual {{ SITE_A_VLAN }}-{{ SITE_A_LTM_VIP }}-{{ PROTO }}{{ VIP_PORT }}"
+            provider: "{{ f5_provider }}"
+          delegate_to: localhost
+          register: "SITE_A_ltm_verify_output"
+
+        - name: Output SITE_A LTM results to file
+          lineinfile:
+            path: "{{ attach_dir.path }}/{{ HOSTNAME }}_SITE_A_LTM_output.txt"
+            line: '{{ SITE_A_ltm_verify_output.stdout_lines |to_nice_json |regex_replace(''"'', '''') }}'
+            state: present
+            create: yes
+          delegate_to: localhost
+
+      rescue:
+        - name: Generate Error Message for Teams Notification
+          set_stats:
+            data:
+              ERROR_MSG: "SITE_A LTM validation failed! Please review job."
+
+        - name: Mark job as failed
+          fail:
+            msg: "SITE_A LTM validation failed! Please review job."
+
+      when: (DC == 'SITE_A') and (SITE_A_LTM_VIP is defined)
+
+    - name: SITE_B LTM Verification Block
+      block:
+        - name: SITE_B LTM Verification Commands
+          bigip_command:
+            commands:
+              - "list ltm pool {{ POOL_NAME }}"
+              - "list ltm virtual {{ SITE_B_VLAN }}-{{ SITE_B_LTM_VIP }}-{{ PROTO }}{{ VIP_PORT }}"
+            provider: "{{ f5_provider }}"
+          delegate_to: localhost
+          register: "SITE_B_ltm_verify_output"
+
+        - name: Output SITE_B LTM results to file
+          lineinfile:
+            path: "{{ attach_dir.path }}/{{ HOSTNAME }}_SITE_B_LTM_output.txt"
+            line: '{{ SITE_B_ltm_verify_output.stdout_lines |to_nice_json |regex_replace(''"'', '''') }}'
+            state: present
+            create: yes
+          delegate_to: localhost
+
+      rescue:
+        - name: Generate Error Message for Teams Notification
+          set_stats:
+            data:
+              ERROR_MSG: "SITE_B LTM validation failed! Please review job."
+
+        - name: Mark job as failed
+          fail:
+            msg: "SITE_B LTM validation failed! Please review job."
+
+      when: (DC == 'SITE_B') and (SITE_B_LTM_VIP is defined)
+
+    - name: Find files to email
+      find:
+        paths: "{{ attach_dir.path }}"
+        recurse: true
+      register: files_found
+      delegate_to: localhost
+      run_once: true
+
+    - name: Collect files to email
+      set_fact:
+        file_list: "{{ files_found.files|json_query('[].path') }}"
+      delegate_to: localhost
+      run_once: true
+
+    - name: Add attachments to change ticket
+      servicenow.itsm.change_request:
+        instance: "{{ SN_CREDS }}"
+        number: "{{ CHG_NUM }}"
+        attachments:
+          - path: "{{ item }}"
+      with_items: "{{ file_list }}"
+      ignore_errors: true
+      run_once: true
+      delegate_to: localhost
+      when: ATTACH_FILES == 'Yes'
+
+    - name: Cleanup temp file
+      file:
+        state: absent
+        path: "{{ attach_dir.path }}"
+      delegate_to: localhost
+      run_once: true

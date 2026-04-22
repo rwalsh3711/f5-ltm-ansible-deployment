@@ -1,0 +1,6 @@
+---
+# defaults file for ip_reservation
+infoblox_provider:
+  host: '{{ lookup("env", "INFOBLOX_HOST") }}'
+  username: '{{ lookup("env", "INFOBLOX_USERNAME") }}'
+  password: '{{ lookup("env", "INFOBLOX_PASSWORD") }}'

@@ -1,0 +1,118 @@
+---
+- name: Start of Venafi block
+  block:
+    - name: Authenticate to Venafi service to get API Key
+      uri:
+        url: "{{ VENAFI_HOST }}/vedauth/authorize/oauth"
+        method: POST
+        validate_certs: false
+        return_content: yes
+        follow_redirects: all
+        body_format: json
+        body:
+          username: "{{ VENAFI_USERNAME }}"
+          password: "{{ VENAFI_PASSWORD }}"
+          scope: "certificate:manage"
+          client_id: "{{ VENAFI_CLIENT_ID }}"
+        timeout: 60
+      register: auth_resp
+      retries: 3
+      delay: 3
+      delegate_to: localhost
+      no_log: true
+      until: auth_resp.status == 200
+      environment: "{{ proxy_settings }}"
+
+    - name: set api key
+      set_fact:
+        api_key: "{{ auth_resp.json.access_token }}"
+
+    - name: Query Certificate Name
+      uri:
+        url: "{{ VENAFI_HOST }}/vedsdk/certificates?CN={{ CERT_NAME }}"
+        method: GET
+        headers:
+          Content-Type: application/json
+          Authorization: "Bearer {{ api_key }}"
+        validate_certs: false
+        return_content: yes
+        status_code: 200
+      register: cert_info
+      delegate_to: localhost
+
+    - name: Cleaning up Venafi json response structure
+      set_fact:
+        raw_cert_DN: "{{ cert_info.json.Certificates[0].DN }}"
+        pfx_pass: "TempPassword123"
+      delegate_to: localhost
+
+    - name: Format cert DN
+      set_fact:
+        cert_DN: "{{ raw_cert_DN | regex_replace(' ','%20') }}"
+
+    - name: Download Certificate
+      uri:
+        url: "{{ VENAFI_HOST }}/vedsdk/Certificates/Retrieve?CertificateDN={{ cert_DN }}&Format=PKCS%20%2312&IncludePrivateKey=yes&Password={{ pfx_pass}}"
+        method: GET
+        validate_certs: false
+        follow_redirects: all
+        headers:
+          Content-Type: application/x-pkcs12
+          Authorization: "Bearer {{ api_key }}"
+        dest: "./ansible_temp.pfx"
+      delegate_to: localhost
+
+    - name: Unpack the Cert Package and place them in the predefined location
+      shell: "echo {{ pfx_pass }} | openssl pkcs12 -in ansible_temp.pfx -clcerts -nokeys -out ./ansible_temp.crt -password stdin; echo {{ pfx_pass }} | openssl pkcs12 -in ansible_temp.pfx -nocerts -nodes -out ./ansible_temp.key -password stdin"
+
+  rescue:
+    - name: Create Error Message for MS Teams
+      set_stats:
+        data:
+          ERROR_MSG: "Download of certificate from Venafi Failed!"
+
+    - name: Fail with Error
+      fail:
+        msg: "Download of certificate from Venafi Failed!"
+
+  when: CERT_LOCATION == "Venafi"
+  run_once: true
+
+- name: Create variables from the certificate
+  block:
+    - name: Check cert parameters
+      openssl_certificate_info:
+        path: "./ansible_temp.crt"
+      register: cert_info
+      delegate_to: localhost
+
+    - name: Set FQDN fact and empty Alias facts
+      set_fact:
+        FQDN: "{{ cert_info.subject.commonName }}"
+        CERT_EXP: "{{ cert_info.not_after }}"
+        ALIASES: []
+        ALIASES_STRIPPED: []
+
+    - name: Build Aliases fact
+      set_fact:
+        ALIASES: "{{ ALIASES + [ item ] }}"
+      with_items: "{{ cert_info.subject_alt_name |regex_replace('DNS:', '') }}"
+      when: cert_info.subject_alt_name is defined and item != FQDN
+
+    - name: Build stripped Aliases fact
+      set_fact:
+        ALIASES_STRIPPED: "{{ ALIASES_STRIPPED + [ DC + '-' + item.split('.')[0] ] }}"
+      with_items: "{{ cert_info.subject_alt_name |regex_replace('DNS:', '') }}"
+      when: cert_info.subject_alt_name is defined and item != FQDN
+
+  rescue:
+    - name: Create Error Message for MS Teams
+      set_stats:
+        data:
+          ERROR_MSG: "Unable to extract information from the certificate!"
+
+    - name: Fail with Error
+      fail:
+        msg: "Unable to extract information from the certificate!"
+
+  run_once: true

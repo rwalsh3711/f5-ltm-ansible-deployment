@@ -1,0 +1,59 @@
+---
+- name: Delete Application Load Balancer
+  hosts: "{{ INVENTORY }}"
+  connection: local
+  gather_facts: false
+
+  # vars:
+  #   HOSTNAME:
+  #   VIP_PORT:
+  #   PROTO:
+  #   ENV:
+
+  tasks:
+
+    - name: Import variables
+      include_vars:
+        dir: vars
+
+    - name: Cleanup SITE_A
+      block:
+
+        - name: Set InfoBlox FQDN name to variable - SITE_A
+          set_fact:
+            DC_FQDN: "{{ DC }}-{{ HOSTNAME }}-vip.{{ DOMAIN }}"
+      
+        - name: Lookup host IP in InfoBlox - SITE_A
+          set_fact:
+            host_record: "{{ lookup('nios', 'record:host', filter={'name': DC_FQDN }) }}"
+
+        - name: Set IP to VIP variable - SITE_A
+          set_fact:
+            VIP: "{{ host_record.ipv4addrs[0].ipv4addr |default('None')}}"
+
+        - name: Cleanup LTM & InfoBlox Resources - SITE_A
+          include_tasks: ./tasks/LB_LTM_Cleanup.yml
+          when: VIP != 'None'
+
+      when: DC == 'SITE_A'
+
+    - name: Cleanup SITE_B
+      block:
+
+        - name: Set InfoBlox FQDN name to variable - SITE_B
+          set_fact:
+            DC_FQDN: "{{ DC }}-{{ HOSTNAME }}-vip.{{ DOMAIN }}"
+      
+        - name: Lookup host IP in InfoBlox - SITE_B
+          set_fact:
+            host_record: "{{ lookup('nios', 'record:host', filter={'name': DC_FQDN }) }}"
+
+        - name: Set IP to VIP variable - SITE_B
+          set_fact:
+            VIP: "{{ host_record.ipv4addrs[0].ipv4addr |default('None')}}"
+
+        - name: Cleanup LTM & InfoBlox Resources - SITE_B
+          include_tasks: ./tasks/LB_LTM_Cleanup.yml
+          when: VIP != 'None'
+         
+      when: DC == 'SITE_B'

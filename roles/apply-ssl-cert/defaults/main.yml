@@ -1,0 +1,8 @@
+---
+# defaults file for apply_ssl_cert
+f5_provider:
+  server: "{{ inventory_hostname }}"
+  user: '{{ lookup("env", "ANSIBLE_NET_USERNAME") }}'
+  password: '{{ lookup("env", "ANSIBLE_NET_PASSWORD") }}'
+  validate_certs: no
+  server_port: 443
