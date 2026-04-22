@@ -16,7 +16,7 @@
         source_port: change
         port_translation: true
         profiles: 
-          - tcp-lan-tweak
+          - tcp-lan-optimized
         enabled_vlans: "{{ VLAN }}"
       delegate_to: localhost
 

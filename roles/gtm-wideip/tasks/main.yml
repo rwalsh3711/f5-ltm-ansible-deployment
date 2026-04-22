@@ -62,7 +62,7 @@
         name: "{{ FQDN }}"
         pools:
           - name: "{{ GTM_POOL }}"
-        irules: ofac_drop
+        irules: "{{ IRULES | default(omit) }}"
         provider: "{{ gtm_provider }}"
 
     # There is no 'description' option for the bigip_gtm_wide_ip module;
@@ -85,7 +85,7 @@
     #     pool_lb_method: global-availability
     #     last_resort_pool: none
     #     name: "{{ FQDN }}"
-    #     irules: ofac_drop
+    #     irules: "{{ IRULES | default(omit) }}"
     #     provider: "{{ gtm_provider }}"
     #   delegate_to: localhost
     #   run_once: true
@@ -103,7 +103,11 @@
     - name: Create GTM WideIP AAAA Record - command
       bigip_command:
         provider: "{{ gtm_provider }}"
-        commands: create gtm wideip aaaa "{{ FQDN }}" pool-lb-mode global-availability rules { ofac_drop } description "TENANT{{ TENANT_ID }}-{{ DATE }}"
+        commands: >-
+          create gtm wideip aaaa "{{ FQDN }}"
+          pool-lb-mode global-availability
+          {% if IRULES is defined and IRULES %}rules { {{ IRULES }} }{% endif %}
+          description "TENANT{{ TENANT_ID }}-{{ DATE }}"
       args:
         warn: false
 

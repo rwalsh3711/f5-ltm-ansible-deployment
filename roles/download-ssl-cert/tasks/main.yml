@@ -43,7 +43,7 @@
     - name: Cleaning up Venafi json response structure
       set_fact:
         raw_cert_DN: "{{ cert_info.json.Certificates[0].DN }}"
-        pfx_pass: "TempPassword123"
+        pfx_pass: "{{ lookup('password', '/dev/null length=24 chars=ascii_letters,digits') }}"
       delegate_to: localhost
 
     - name: Format cert DN

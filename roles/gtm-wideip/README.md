@@ -20,6 +20,7 @@ The following variables need to be passed to this role
 | {SITE_A/SITE_B}_SERVER_NAME | LTM01-02 | The data center server name to create the pools under  |
 | {SITE_A/SITE_B}_LTM_VIP | 10.0.0.21 | The virtual IP associated with the LTM Virtual Servers that will be used for creating the GTM Virtual Servers |
 | TENANT_ID | 9999 | The TENANT ID of the application. This is injected into the resource descriptions |
+| IRULES | _my_custom_irule_ | Optional. Name of an F5 iRule to attach to the GTM WideIP record. Omit for no iRule. |
 | EMAIL | user.name@example.com | Optional email to send notification to when complete |
 
 Example Playbook

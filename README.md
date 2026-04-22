@@ -69,6 +69,7 @@ The workflow is designed to run inside an AWX or Ansible Automation Platform (AA
 | CREATE_CNAME | Yes _or_ No | Indicates if a CNAME record should be created in InfoBlox.|
 | ECV_URI | /health | Optional URL for ECV monitor.|
 | ECV_RCV | 200 OK | Optional return code for ECV monitor. |
+| IRULES | _my_custom_irule_ | Optional. Name of an F5 iRule to attach to the GTM WideIP record. Omit for no iRule. |
 
 ### **Code Walk Through**
 
